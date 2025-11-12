@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kalkulator nadgodzin filmowych</title>
+  <style>
+    *{box-sizing:border-box;}
+    body{
+      font-family:Arial,Helvetica,sans-serif;
+      background:#f7f7f7;
+      margin:0;
+      padding:20px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      min-height:100vh;
+      flex-direction:column;
+    }
+    .card{
+      background:white;
+      padding:20px;
+      border-radius:12px;
+      box-shadow:0 2px 10px rgba(0,0,0,0.15);
+      width:100%;
+      max-width:480px;
+    }
+    h1{ text-align:center; font-size:20px; margin-bottom:15px; }
+    label{display:block;margin-top:10px;font-size:13px;}
+    input,select{
+      width:100%;
+      padding:8px;
+      margin-top:4px;
+      border:1px solid #ccc;
+      border-radius:6px;
+      text-align:center;
+      font-size:14px;
+    }
+    button{
+      width:100%;
+      margin-top:12px;
+      padding:10px;
+      font-size:15px;
+      border:none;
+      border-radius:8px;
+      background:#222;
+      color:white;
+      cursor:pointer;
+    }
+    button:hover{opacity:0.9;}
+    .result{
+      margin-top:18px;
+      font-size:14px;
+      word-wrap:break-word;
+    }
+    .row{display:flex;justify-content:space-between;margin-top:6px;}
+    .right{text-align:right;}
+    .muted{color:#555;font-size:13px;}
+    hr{margin:12px 0;border:none;border-top:1px solid #ccc;}
+    table{width:100%;border-collapse:collapse;margin-top:8px;}
+    th,td{padding:6px 8px;border:1px solid #ccc;font-size:13px;}
+    th{text-align:center;}
+    td.right{text-align:right;}
+    .copyright{font-size:12px;text-align:center;color:#666;margin-top:12px;}
+    @media(max-width:480px){
+      body{padding:10px;}
+      .card{padding:15px;}
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="kalkulator">
+    <h1>Kalkulator nadgodzin filmowych</h1>
+
+    <label>Godzina rozpoczęcia (hh:mm):</label>
+    <input id="start" type="time" value="08:00">
+
+    <label>Godzina zakończenia (hh:mm):</label>
+    <input id="end" type="time" value="00:00">
+
+    <label>Stawka dzienna (PLN):</label>
+    <input id="stawka" type="text" inputmode="decimal" value="2000">
+
+    <label>Podstawa godzinowa:</label>
+    <select id="podstawa">
+      <option value="12" selected>12 godzin</option>
+      <option value="11">11 godzin</option>
+    </select>
+
+    <label>Tryb nadgodzin:</label>
+    <select id="tryb">
+      <option value="progresywne" selected>Progresywne (15%,15%,20%,20%,30%,50%)</option>
+      <option value="klasyczne">Klasyczne (każda 15%)</option>
+    </select>
+
+    <button onclick="oblicz()">Oblicz</button>
+
+    <div class="result" id="wynik"></div>
+  </div>
+
+  <div class="copyright">© Jasiek Ptak</div>
+
+  <script>
+    const wynik = document.getElementById('wynik');
+
+    function hoursToHHMM(h){
+      let hh = Math.floor(h);
+      let mm = Math.round((h - hh) * 60);
+      if (mm === 60){ hh++; mm = 0; }
+      return `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`;
+    }
+
+    function oblicz(){
+      wynik.innerHTML = '';
+
+      const start = document.getElementById('start').value;
+      const end = document.getElementById('end').value;
+      const stawka = parseFloat(document.getElementById('stawka').value.replace(',', '.'));
+      const podstawa = parseFloat(document.getElementById('podstawa').value);
+      const tryb = document.getElementById('tryb').value;
+
+      if(!start || !end || isNaN(stawka) || stawka <= 0){
+        wynik.innerHTML = "<div class='muted'>Wprowadź poprawne dane.</div>";
+        return;
+      }
+
+      const [sh, sm] = start.split(':').map(Number);
+      const [eh, em] = end.split(':').map(Number);
+      const startTime = new Date(0,0,0,sh,sm);
+      let endTime = new Date(0,0,0,eh,em);
+      if(endTime < startTime) endTime.setDate(endTime.getDate()+1);
+
+      const diffH = (endTime - startTime)/(1000*60*60);
+      const nadgodzinyRaw = Math.max(diffH - podstawa, 0);
+      const nadgodziny = nadgodzinyRaw > 0 ? Math.ceil(nadgodzinyRaw) : 0;
+
+      let kwotaPodstawowa = stawka;
+      let kwotaNadgodzin = 0;
+      const nadSzczegoly = [];
+
+      if(nadgodziny > 0){
+        for(let i=1;i<=nadgodziny;i++){
+          let procent = 0;
+          if(tryb === 'klasyczne') procent = 0.15;
+          else {
+            if(i <= 2) procent = 0.15;
+            else if(i <= 4) procent = 0.20;
+            else if(i === 5) procent = 0.30;
+            else procent = 0.50;
+          }
+          const dodatek = procent * stawka;
+          kwotaNadgodzin += dodatek;
+          nadSzczegoly.push({nr:i, procent, dodatek});
+        }
+      }
+
+      const suma = kwotaPodstawowa + kwotaNadgodzin;
+
+      let html = `<h3 style="text-align:center;margin-bottom:10px">Raport</h3>`;
+      // Całość
+      html += `<table><tr><td><b>Łącznie do wypłaty:</b></td><td class="right"><b>${suma.toFixed(2)} PLN</b></td></tr></table>`;
+      html += `<hr>`;
+      // Rozbicie kwot
+      html += `<table><tr><td>Podstawa:</td><td class="right">${kwotaPodstawowa.toFixed(2)} PLN</td></tr>`;
+      html += `<tr><td>Nadgodziny:</td><td class="right">${kwotaNadgodzin.toFixed(2)} PLN</td></tr></table>`;
+      html += `<hr>`;
+      // Raport godzinowy
+      html += `<table>
+        <tr><td>Godzina startu:</td><td class="right">${start}</td></tr>
+        <tr><td>Godzina zakończenia:</td><td class="right">${end}</td></tr>
+        <tr><td>Czas pracy:</td><td class="right">${hoursToHHMM(diffH)}</td></tr>
+        <tr><td>Podstawa godzinowa:</td><td class="right">${podstawa} h</td></tr>
+        <tr><td>Nadgodziny rzeczywiste:</td><td class="right">${hoursToHHMM(nadgodzinyRaw)}</td></tr>
+        <tr><td>Nadgodziny zaokrąglone:</td><td class="right">${nadgodziny} h</td></tr>
+      </table>`;
+      html += `<hr>`;
+      // Tabela nadgodzin
+      if(nadSzczegoly.length > 0){
+        html += `<table>
+          <thead><tr><th>Nr</th><th>Dodatek</th><th class="right">Kwota (PLN)</th></tr></thead><tbody>`;
+        nadSzczegoly.forEach(n=>{
+          html += `<tr><td style="text-align:center">${n.nr}</td><td style="text-align:center">${(n.procent*100).toFixed(0)}%</td><td class="right">${n.dodatek.toFixed(2)}</td></tr>`;
+        });
+        html += `</tbody></table>`;
+      } else {
+        html += `<div class="muted">Brak nadgodzin — wypłacono pełną dniówkę.</div>`;
+      }
+
+      wynik.innerHTML = html;
+    }
+  </script>
+</body>
+</html>
